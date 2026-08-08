@@ -1,0 +1,69 @@
+name: Gerar APK Jarvis
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar projeto
+        uses: actions/checkout@v4
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Preparar projeto
+        shell: bash
+        run: |
+          if [ -f "./gradlew" ]; then
+            echo "PROJECT_DIR=." >> "$GITHUB_ENV"
+          else
+            ZIP_FILE=$(find . -maxdepth 2 -type f -name "*.zip" | head -n 1)
+
+            if [ -z "$ZIP_FILE" ]; then
+              echo "Não encontrei o projeto nem um arquivo ZIP."
+              exit 1
+            fi
+
+            mkdir -p extracted
+            unzip -q "$ZIP_FILE" -d extracted
+
+            GRADLEW=$(find extracted -type f -name "gradlew" | head -n 1)
+
+            if [ -z "$GRADLEW" ]; then
+              echo "Não encontrei gradlew dentro do ZIP."
+              exit 1
+            fi
+
+            PROJECT_DIR=$(dirname "$GRADLEW")
+            echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          fi
+
+      - name: Dar permissão ao Gradle
+        run: chmod +x "$PROJECT_DIR/gradlew"
+
+      - name: Gerar APK
+        shell: bash
+        run: |
+          cd "$PROJECT_DIR"
+          ./gradlew assembleDebug
+
+      - name: Localizar APK
+        shell: bash
+        run: |
+          mkdir -p apk-output
+          find "$PROJECT_DIR" -type f -name "*.apk" -exec cp {} apk-output/ \;
+          ls -la apk-output
+
+      - name: Salvar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Jarvis-APK
+          path: apk-output/*.apk
